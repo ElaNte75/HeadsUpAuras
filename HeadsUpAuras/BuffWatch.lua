@@ -36,13 +36,92 @@ local function Learned(name)
     return name and db and db[name] or nil
 end
 
+-- Tracking abilities (Find Herbs, Find Minerals, Find Fish, Track Beasts...): they are not a buff with a
+-- time, they are "on" or "off" (the minimap shows what they find). Dying turns them off.
+-- The state is read from the minimap's tracking list; on a client without it, from the tracking icon.
+
+-- the tracking list of the minimap: { { name, spellID, active } ... } (empty if the game has none)
+local function TrackingList()
+    local out = {}
+    local M = C_Minimap
+    -- (C_Minimap on newer clients, the old global functions on others)
+    local numF = (M and M.GetNumTrackingTypes) or GetNumTrackingTypes
+    local infoF = (M and M.GetTrackingInfo) or GetTrackingInfo
+    if not (numF and infoF) then return out end
+    local okN, num = pcall(numF)
+    if not okN or type(num) ~= "number" or Secret(num) then return out end
+    for i = 1, num do
+        local ok, a, b, c, d, e, f = pcall(infoF, i)
+        if ok then
+            local name, active, spellID
+            if type(a) == "table" then   -- (newer clients: one table)
+                name, active, spellID = a.name, a.active, a.spellID
+            else                         -- (older: name, texture, active, category, nested, spellID)
+                name, active, spellID = a, c, f
+            end
+            if not (Secret(name) or Secret(active) or Secret(spellID)) then
+                out[#out + 1] = { name = name, active = active and true or false, spellID = spellID }
+            end
+        end
+    end
+    return out
+end
+
+-- does the game's description say it shows things on the minimap? ("Shows the location of all nearby herbs on the minimap")
+local function SaysMinimap(spellID)
+    if not (spellID and C_Spell and C_Spell.GetSpellDescription) then return false end
+    local ok, text = pcall(C_Spell.GetSpellDescription, spellID)
+    if ok and (text == nil or text == "") and C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, spellID) end
+    return ok and type(text) == "string" and not Secret(text) and text:lower():find("minimap") ~= nil
+end
+
+-- the name of a tracking ability: "Find Herbs", "Find Minerals", "Find Fish", "Find Treasure", "Track Beasts", "Sense Undead"...
+local function TrackingName(name)
+    return type(name) == "string" and (name:find("^Find ") or name:find("^Track ") or name:find("^Sense ")) ~= nil
+end
+
+-- a tracking ability (Find Herbs...)? and is it on? -> true / false, or nil when it is not a tracking ability
+local function TrackingState(spellID, name)
+    for _, t in ipairs(TrackingList()) do
+        if (spellID and t.spellID == spellID) or (name and t.name == name) then return t.active end
+    end
+    -- (a client without the list: the one active tracking shows its icon on the minimap)
+    if (SaysMinimap(spellID) or TrackingName(name or NameOf(spellID))) and GetTrackingTexture then
+        local okT, tex = pcall(GetTrackingTexture)
+        local info = C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(spellID)
+        local icon = type(info) == "table" and info.iconID
+        if okT and not Secret(tex) and icon then return tex == icon end
+    end
+    return nil
+end
+
+-- is this ability a tracking ability (Find Herbs...)? Also used by the wizard to list them for a Tracker.
+function HeadsUpAuras_IsTrackingSpell(spellID, name)
+    name = name or NameOf(spellID)
+    for _, t in ipairs(TrackingList()) do
+        if (spellID and t.spellID == spellID) or (name and t.name == name) then return true end
+    end
+    return SaysMinimap(spellID) or TrackingName(name)
+end
+
+-- was the aura put on you by you (or your pet)?
+local function FromMe(a)
+    local src, mine = a.sourceUnit, a.isFromPlayerOrPlayerPet
+    if Secret(src) or Secret(mine) then return nil end
+    if mine ~= nil then return mine and true or false end
+    return src == "player" or src == "pet" or src == "vehicle"
+end
+
 -- the buff of that name on you, read safely: { left = seconds or nil (no end), stk = number, dur = number }
 -- false = not on you; nil = cannot be read now (combat)
-local function ReadBuff(spellID, name)
+-- The buff is found by its NAME, so any rank counts (Mark of the Wild rank 3 of another druid = yours of rank 2).
+-- onlyMine: only a buff you put on yourself counts (cfg.buffFrom == "mine"); else anyone's counts.
+local function ReadBuff(spellID, name, onlyMine)
     if InCombatLockdown() or not C_UnitAuras then return nil end
     local a
     if C_UnitAuras.GetAuraDataBySpellName and name then
-        local ok, r = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", name, "HELPFUL")
+        -- ("|PLAYER" = only the ones you cast)
+        local ok, r = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", name, onlyMine and "HELPFUL|PLAYER" or "HELPFUL")
         if not ok then return nil end
         a = r
     end
@@ -50,8 +129,14 @@ local function ReadBuff(spellID, name)
         local ok, r = pcall(C_UnitAuras.GetPlayerAuraBySpellID, spellID)
         if not ok then return nil end
         a = r
+        if onlyMine and type(a) == "table" and not Secret(a) and FromMe(a) == false then a = nil end
     end
-    if a == nil then return false end
+    if a == nil then
+        -- a tracking ability (Find Herbs...): on = like a buff without an end, off = gone
+        local t = TrackingState(spellID, name)
+        if t then return { left = nil, dur = 0, stk = 0 } end
+        return false
+    end
     if Secret(a) or type(a) ~= "table" then return nil end
     local exp, dur, stk = a.expirationTime, a.duration, a.applications
     if Secret(exp) or Secret(dur) or Secret(stk) then return nil end
@@ -78,9 +163,11 @@ end
 -- a tracker of a buff on you? (not a weapon imbue: ImbueWatch.lua has those)
 function HeadsUpAuras_BuffOwns(cfg)
     if not (cfg and cfg.spellID and cfg.suppressEnabled and cfg.kind == "tracker") then return false end
+    if cfg.castGroup then return false end   -- (any bandage / any potion: a plain timer, HeadsUpAuras.lua)
     if HeadsUpAuras_ImbueOwns and HeadsUpAuras_ImbueOwns(cfg) then return false end
     local name = NameOf(cfg.spellID)
     if Learned(name) then return true end
+    if HeadsUpAuras_IsTrackingSpell(cfg.spellID, name) then return true end   -- (Find Herbs...: on or off)
     local b = ReadBuff(cfg.spellID, name)
     return b and true or false
 end
@@ -126,17 +213,19 @@ local function Sync()
     local now = GetTime()
     HeadsUpAuras_EachIndicator(function(ind)
         local c = ind.cfg
-        if not (c and c.suppressEnabled and c.spellID and c.kind == "tracker") then return end
+        if not (c and c.suppressEnabled and c.spellID and c.kind == "tracker") or c.castGroup then return end
         if HeadsUpAuras_ImbueOwns and HeadsUpAuras_ImbueOwns(c) then return end
         local name = NameOf(c.spellID)
-        local b = ReadBuff(c.spellID, name)
+        local mine = (c.buffFrom == "mine")
+        local b = ReadBuff(c.spellID, name, mine)
         if b == nil then return end
-        if b then Remember(name, b) elseif not Learned(name) then return end   -- not a buff we know
+        if b then Remember(name, b)
+        elseif not Learned(name) and not HeadsUpAuras_IsTrackingSpell(c.spellID, name) then return end   -- not a buff we know
         -- "Also counts" (cfg.alsoCounts = { [ability name] = true }): any of those buffs is fine too;
         -- the one that lasts longest is followed
         if type(c.alsoCounts) == "table" then
             for alt in pairs(c.alsoCounts) do
-                local ab = ReadBuff(nil, alt)
+                local ab = ReadBuff(nil, alt, mine)
                 if ab == nil then return end
                 if ab then
                     Remember(alt, ab)
@@ -165,15 +254,17 @@ local function AfterCast(spellID)
     local now = GetTime()
     HeadsUpAuras_EachIndicator(function(ind)
         local c = ind.cfg
-        if not (c and c.suppressEnabled and c.spellID and c.kind == "tracker") then return end
+        if not (c and c.suppressEnabled and c.spellID and c.kind == "tracker") or c.castGroup then return end
         local alt = type(c.alsoCounts) == "table" and c.alsoCounts[castName]
         if NameOf(c.spellID) ~= castName and not alt then return end
         if HeadsUpAuras_ImbueOwns and HeadsUpAuras_ImbueOwns(c) then return end
         local l = Learned(castName)
         local dur = (l and l.dur) or DescDuration(spellID)
-        if not dur then return end
+        -- a tracking ability (Find Herbs...) has no end: hidden until it is turned off (death...)
+        local tracking = not dur and HeadsUpAuras_IsTrackingSpell(spellID, castName)
+        if not dur and not tracking then return end
         if not l and not InCombatLockdown() then return end   -- out of combat Sync reads the real buff
-        local hide = HideFor(c, dur)
+        local hide = HideFor(c, dur)   -- (dur nil = no end)
         if SetUntil(ind, hide > 0 and (now + hide) or nil) then changed = true end
     end)
     if changed then HeadsUpAuras_RefreshAll() end
@@ -193,6 +284,8 @@ frame:SetScript("OnEvent", function(_, event, ...)
             end
         elseif event == "PLAYER_ENTERING_WORLD" then
             C_Timer.After(1.5, function() pcall(Sync) end)   -- after the auras are built
+        elseif event == "MINIMAP_UPDATE_TRACKING" then
+            C_Timer.After(0.2, function() pcall(Sync) end)   -- a tracking (Find Herbs...) was turned on or off
         elseif event == "PLAYER_REGEN_ENABLED" then
             C_Timer.After(0.2, function() pcall(Sync) end)   -- the fight is over: the buffs can be read again
         else
@@ -204,6 +297,7 @@ end)
 
 pcall(frame.RegisterEvent, frame, "PLAYER_ENTERING_WORLD")
 pcall(frame.RegisterEvent, frame, "PLAYER_REGEN_ENABLED")
+pcall(frame.RegisterEvent, frame, "MINIMAP_UPDATE_TRACKING")
 pcall(frame.RegisterUnitEvent, frame, "UNIT_AURA", "player")
 pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_SUCCEEDED", "player")
 

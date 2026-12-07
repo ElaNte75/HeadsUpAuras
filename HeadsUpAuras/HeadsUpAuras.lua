@@ -58,7 +58,7 @@ local EFFECT_STRATA = { "LOW", "MEDIUM", "HIGH", "DIALOG", "FULLSCREEN" }
 -- How small the icon gets during "Pulse" (1 = not at all).
 local PULSE_SHRINK = 0.92
 
-local KEYS = { "class", "specs", "name", "hidden", "spellID", "healthEnabled", "healthOp", "healthPct", "enemyEnabled", "enemyOp", "enemyPct", "cdEnabled", "cdState", "chargesEnabled", "chargesState", "enemyAliveEnabled", "enemyAlive", "buffEnabled", "buffID", "buffState", "suppressEnabled", "suppressSeconds", "suppressReset", "uid", "trackerOf", "trackerCue", "kind", "trackShow", "barDrain", "barIcon", "barColor", "barTime", "barTimeOn", "barIconOn", "otherAuras", "crowdEnabled", "crowdOp", "crowdN", "crowdMetric", "group", "effect", "icon", "showWhenEnabled", "showRules", "lingerEnabled", "lingerSeconds", "layer", "availEnabled", "pos", "width", "height", "sizeLinked", "powerEnabled", "powerOp", "powerValue", "secEnabled", "secOp", "secValue", "buffAlways", "empowerFx", "soundEnabled", "soundKey", "soundVolume", "formEnabled", "formSpell", "tgtHostileEnabled", "tgtHostile", "tgtTypeEnabled", "tgtType", "tgtClassEnabled", "tgtClass", "threatEnabled", "threatState", "shape", "rimThick", "rimMode", "rimColor", "imbueWarn","empowerLight", "itemID", "ctIcon", "ctName", "ctNum", "ctColor", "ctSize", "ctBg", "ctBgAlpha", "ctWho", "ctChar", "ctType", "currencyID", "ctBank", "buffIgnore", "resWhat", "resShow", "resTextPos", "resColor", "resDir", "resStyle", "keyText", "keyPos", "keySize", "keyColor", "buffStacks", "hideDead", "alsoCounts" }
+local KEYS = { "class", "specs", "name", "hidden", "spellID", "healthEnabled", "healthOp", "healthPct", "enemyEnabled", "enemyOp", "enemyPct", "cdEnabled", "cdState", "chargesEnabled", "chargesState", "enemyAliveEnabled", "enemyAlive", "buffEnabled", "buffID", "buffState", "suppressEnabled", "suppressSeconds", "suppressReset", "uid", "trackerOf", "trackerCue", "kind", "trackShow", "barDrain", "barIcon", "barColor", "barTime", "barTimeOn", "barIconOn", "otherAuras", "crowdEnabled", "crowdOp", "crowdN", "crowdMetric", "group", "effect", "icon", "showWhenEnabled", "showRules", "lingerEnabled", "lingerSeconds", "layer", "availEnabled", "pos", "width", "height", "sizeLinked", "powerEnabled", "powerOp", "powerValue", "secEnabled", "secOp", "secValue", "buffAlways", "empowerFx", "soundEnabled", "soundKey", "soundVolume", "formEnabled", "formSpell", "tgtHostileEnabled", "tgtHostile", "tgtTypeEnabled", "tgtType", "tgtClassEnabled", "tgtClass", "threatEnabled", "threatState", "shape", "rimThick", "rimMode", "rimColor", "imbueWarn","empowerLight", "itemID", "ctIcon", "ctName", "ctNum", "ctColor", "ctSize", "ctBg", "ctBgAlpha", "ctWho", "ctChar", "ctType", "currencyID", "ctBank", "buffIgnore", "resWhat", "resShow", "resTextPos", "resColor", "resDir", "resStyle", "keyText", "keyPos", "keySize", "keyColor", "buffStacks", "hideDead", "alsoCounts", "buffFrom", "castGroup" }
 
 local auras = {}        -- saved list (HeadsUpAurasDB.auras)
 local pool = {}         -- pool[i] = indicator for auras[i]
@@ -157,6 +157,8 @@ local function NewConfig()
         shape = "square",          -- the icon is a "square" or "round" (a circle with a rim, made to match the effect)
         imbueWarn = 0,             -- a weapon imbue / a buff on you (Forever): show the icon this many seconds before it ends (0 = when it is gone)
         hideDead = true,           -- hidden while you are dead or a ghost (corpse run)
+        castGroup = nil,          -- a Tracker of a group of items: "bandage" (any bandage) or "potion" (any potion) starts its timer
+        buffFrom = "any",         -- a buff on you (BuffWatch.lua): "any" = anyone's counts (any rank), "mine" = only the one you cast
         buffStacks = 0,           -- a buff on you with stacks (Forever, BuffWatch.lua): show also at this many stacks or fewer (0 = off)
         rimThick = 3,              -- the rim of a round icon: 1 thin, 2 medium, 3 thick (the original one)
         rimMode = "gold",          -- "gold" (classic), "class" (the colour of the class) or "custom" (rimColor)
@@ -2600,6 +2602,14 @@ end
 
 -- Does casting the spell with this name also start the timer of this aura? Some abilities put the same effect
 -- on the enemy as another one (Divine Toll casts Judgment): KnownDurations.lua lists them.
+-- a Tracker of a group (cfg.castGroup): any bandage ("Linen Bandage", "Heavy Wool Bandage"...) or any potion
+-- ("Healing Potion", "Mana Potion"...) starts it: the game names the spell of the item after it
+local CAST_GROUP_WORD = { bandage = "bandage", potion = "potion" }
+local function InCastGroup(cfg, castName)
+    local word = cfg.castGroup and CAST_GROUP_WORD[cfg.castGroup]
+    return word ~= nil and type(castName) == "string" and castName:lower():find(word, 1, true) ~= nil
+end
+
 local function AlsoStartedBy(cfg, castName)
     if not castName or not cfg.spellID or not HeadsUpAurasAlsoStartedBy then return false end
     local byClass = HeadsUpAurasAlsoStartedBy[playerClass]
@@ -3873,7 +3883,7 @@ local function OnEvent(_, event, arg1, arg2, arg3)
             ForEachIndicator(function(ind)
                 local c = ind.cfg
                 -- (Forever: any rank of the ability counts, see ForeverRanks.lua; on retail that function does not exist)
-                if c and c.suppressEnabled and (c.spellID == spellID or AlsoStartedBy(c, castName)
+                if c and c.suppressEnabled and (c.spellID == spellID or AlsoStartedBy(c, castName) or InCastGroup(c, castName)
                     or (HeadsUpAuras_SameAbilityName ~= nil and c.spellID and HeadsUpAuras_SameAbilityName(c.spellID, castName))) then
                     local expires = now + (c.suppressSeconds or 10)
                     ind.suppressUntil = expires

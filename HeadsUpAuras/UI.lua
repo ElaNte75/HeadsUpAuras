@@ -420,7 +420,9 @@ function UI.OpenPopup(anchor, items, width)
     local widest = 0
     for _, item in ipairs(items) do
         UI.measure:SetText(item.text or "")
-        widest = math.max(widest, UI.measure:GetStringWidth() + 34)
+        -- the text starts after the tick box (20) and the icon (22), and keeps 10 + the scroll bar (8) on the right
+        local left = 8 + (item.selected and 20 or 0) + (item.icon and 22 or 0)
+        widest = math.max(widest, UI.measure:GetStringWidth() + left + 18)
     end
     popup:SetWidth(math.max(width or anchor:GetWidth(), 120, widest))
     popup:ClearAllPoints()

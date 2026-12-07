@@ -14,7 +14,7 @@ local C, L = UI.C, UI.L
 local function GetAbilities()
     local list, seen = {}, {}
     local numLines = C_SpellBook.GetNumSpellBookSkillLines()
-    for line = 2, numLines do   -- line 1 is "General", skipped
+    for line = 2, numLines do   -- line 1 is "General", skipped (see GetOtherAbilities)
         local lineInfo = C_SpellBook.GetSpellBookSkillLineInfo(line)
         if lineInfo and not lineInfo.offSpecID then
             local first = lineInfo.itemIndexOffset + 1
@@ -34,6 +34,112 @@ local function GetAbilities()
     -- Forever only (ForeverRanks.lua): one entry per ability, whatever its ranks
     if HeadsUpAuras_OneRankEach then list = HeadsUpAuras_OneRankEach(list) end
     table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+
+-- The professions / racials / bandage / potion part of the Tracker list lives in ONE table: this file is at
+-- Lua's limit of 200 local names in its main part (more and the whole file fails to load: no settings window).
+local Extra = {}
+
+-- the ability's own cooldown in seconds ("15 min cooldown" in its tooltip), or nil if it has none
+function Extra.BaseCooldown(spellID)
+    if not (spellID and GetSpellBaseCooldown) then return nil end
+    local ok, ms = pcall(GetSpellBaseCooldown, spellID)
+    if not ok or type(ms) ~= "number" or issecretvalue(ms) or ms <= 1500 then return nil end   -- (the global 1.5 s is not one)
+    return math.min(math.floor(ms / 1000 + 0.5), 3 * 3600)   -- (the longest timer, MAX_HIDE)
+end
+
+-- Can a tracker follow this ability? Yes when it is turned on and off (Find Herbs, Find Minerals...), when it
+-- puts a buff on you, or when its description speaks of a time ("Stuns ... for 2 sec", "Lasts 10 min").
+-- No for what only opens a profession (Cooking, First Aid, Fishing...) or Auto Attack: nothing to follow there.
+function Extra.Followable(spellID, name)
+    if C_Spell.IsAutoAttackSpell and select(2, pcall(C_Spell.IsAutoAttackSpell, spellID)) == true then return false end
+    if C_Spell.IsRangedAutoAttackSpell and select(2, pcall(C_Spell.IsRangedAutoAttackSpell, spellID)) == true then return false end
+    if HeadsUpAuras_IsTrackingSpell and HeadsUpAuras_IsTrackingSpell(spellID, name) then return true end
+    if C_Spell.IsSelfBuff and select(2, pcall(C_Spell.IsSelfBuff, spellID)) == true then return true end
+    if Extra.BaseCooldown(spellID) then return true end   -- (a cooldown to wait for: Cultivation, 15 min)
+    local ok, text = pcall(C_Spell.GetSpellDescription, spellID)
+    if not ok or type(text) ~= "string" or issecretvalue(text) or text == "" then
+        if C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, spellID) end
+        return false
+    end
+    local t = text:lower()
+    return (t:find("lasts") or t:find("%d+%.?%d*%s*sec") or t:find("%d+%.?%d*%s*min")
+        or t:find("%d+%.?%d*%s*hour")) and true or false
+end
+
+-- The groups of items a Tracker can follow: using any of them starts the timer (the game names the item's spell
+-- after it: "Linen Bandage", "Healing Potion"). seconds = the usual wait (Recently Bandaged 1 min, potions 2 min).
+Extra.CAST_GROUPS = {
+    { key = "bandage", word = "bandage", name = "Bandage", seconds = 60,
+        fallback = 11196, icon = "Interface\\Icons\\INV_Misc_Bandage_15" },   -- (11196 = Recently Bandaged)
+    { key = "potion", word = "potion", name = "Potion", seconds = 120,
+        fallback = 439, icon = "Interface\\Icons\\INV_Potion_51" },           -- (439 = Healing Potion)
+}
+
+-- a spell for the group: the spell of such an item in your bags, else a known one; and its icon
+function Extra.GroupSpell(g)
+    if C_Container and C_Container.GetContainerNumSlots and C_Item and C_Item.GetItemSpell then
+        for bag = 0, (NUM_BAG_SLOTS or 4) do
+            local okN, slots = pcall(C_Container.GetContainerNumSlots, bag)
+            for slot = 1, (okN and slots or 0) do
+                local okI, info = pcall(C_Container.GetContainerItemInfo, bag, slot)
+                if okI and type(info) == "table" and info.itemID then
+                    local okS, spellName, spellID = pcall(C_Item.GetItemSpell, info.itemID)
+                    if okS and type(spellName) == "string" and spellID and spellName:lower():find(g.word, 1, true) then
+                        return spellID, info.iconFileID or g.icon
+                    end
+                end
+            end
+        end
+    end
+    local ok, info = pcall(C_Spell.GetSpellInfo, g.fallback)
+    if ok and type(info) == "table" and info.name then return g.fallback, g.icon end
+    return nil
+end
+
+-- The other abilities, offered to a Tracker below the class abilities: the "General" line of the spell book
+-- (racials...) and the professions' own book (Find Herbs, Find Minerals, Find Fish...). Only the ones a tracker
+-- can follow (Followable); not passive ones (always on). skip = { [name] = true } of the ones already listed above.
+function Extra.GetOtherAbilities(skip)
+    local list, seen = {}, {}
+    local function add(slot)
+        local ok, info = pcall(C_SpellBook.GetSpellBookItemInfo, slot, Enum.SpellBookSpellBank.Player)
+        if ok and info and info.itemType == Enum.SpellBookItemType.Spell and not info.isPassive
+            and info.spellID and info.name and not seen[info.spellID] and not skip[info.name]
+            and Extra.Followable(info.spellID, info.name) then
+            seen[info.spellID] = true
+            local rank = type(info.subName) == "string" and tonumber(info.subName:match("(%d+)")) or nil
+            list[#list + 1] = { id = info.spellID, name = info.name, icon = info.iconID, rank = rank, other = true }
+        end
+    end
+    -- the "General" line
+    local okL, lineInfo = pcall(C_SpellBook.GetSpellBookSkillLineInfo, 1)
+    if okL and lineInfo and lineInfo.itemIndexOffset and lineInfo.numSpellBookItems then
+        for i = lineInfo.itemIndexOffset + 1, lineInfo.itemIndexOffset + lineInfo.numSpellBookItems do add(i) end
+    end
+    -- the professions (their own book, key K): two professions, archaeology, fishing, cooking
+    if GetProfessions and GetProfessionInfo then
+        local okP, profs = pcall(function() return { GetProfessions() } end)
+        for idx = 1, 5 do
+            local index = okP and profs[idx]
+            if index then
+                local okI, _, _, _, _, numSpells, spellOffset = pcall(GetProfessionInfo, index)
+                if okI and type(numSpells) == "number" and type(spellOffset) == "number" then
+                    for i = spellOffset + 1, spellOffset + numSpells do add(i) end
+                end
+            end
+        end
+    end
+    if HeadsUpAuras_OneRankEach then list = HeadsUpAuras_OneRankEach(list) end   -- (Forever: one entry per ability)
+    table.sort(list, function(a, b) return a.name < b.name end)
+    -- and the two groups of items: any bandage, any potion (HeadsUpAuras.lua, InCastGroup)
+    for _, g in ipairs(Extra.CAST_GROUPS) do
+        local id, icon = Extra.GroupSpell(g)
+        if id then
+            list[#list + 1] = { id = id, name = g.name, icon = icon, other = true, group = g.key, seconds = g.seconds }
+        end
+    end
     return list
 end
 
@@ -838,6 +944,10 @@ local function KindAbilities(d)
     -- Forever only (ForeverRanks.lua): of the rest, only the abilities whose effect lasts
     if HeadsUpAuras_TrackableOnly then rest = HeadsUpAuras_TrackableOnly(rest) end
     for _, a in ipairs(rest) do list[#list + 1] = a end
+    -- then, below a separator, the other abilities: professions (Find Herbs...), racials, General (marked other = true)
+    local skip = {}
+    for _, a in ipairs(all) do skip[a.name] = true end
+    for _, a in ipairs(Extra.GetOtherAbilities(skip)) do list[#list + 1] = a end
     return list
 end
 
@@ -942,7 +1052,7 @@ local function SetKind(d, kind)
         for _, a in ipairs(KindAbilities(d)) do
             if a.id == d.spellID then
                 found = true
-                if kind == "tracker" then ApplySide(d, KnownDuration(a.name)[2]) end
+                if kind == "tracker" then ApplySide(d, (KnownDuration(a.name) or {})[2]) end
             end
         end
         if not found then
@@ -962,19 +1072,23 @@ local function SelectAbility(d, a)
         d.name = HeadsUpAuras_UniqueName(a.name .. (KIND_SUFFIX[d.kind or "ability"] or ""), HeadsUpAuras_GetEditIndex())
     end
     d.spellID = a.id
+    d.castGroup = a.group   -- (a group of items: any bandage, any potion; nil for an ability)
     HeadsUpAuras_Log("ui", "ability picked: " .. tostring(a.name) .. " id=" .. tostring(a.id) .. " kind=" .. tostring(d.kind))
     -- a condition that makes no sense for this ability is switched off
     local hasCost, hasCooldown, maxCharges = SpellFacts(a.id)
     if not (hasCost or hasCooldown) then d.availEnabled = false end
     if not hasCooldown then d.cdEnabled = false end
     if maxCharges <= 1 then d.chargesEnabled = false end
-    d.icon = nil   -- a new ability starts with its own icon
+    d.icon = a.group and a.icon or nil   -- a new ability starts with its own icon (a group: the item's)
     if d.kind == "tracker" then
         local known = KnownDuration(a.name)
         if known then ApplySide(d, known[2]) end
     end
     -- suggest the length of the timer: from the game's data, or from the description of the ability
     local seconds = SuggestedDuration(a.id)
+    -- a profession / racial ability without a lasting effect (Cultivation): its cooldown is what there is to follow
+    if not seconds and a.other then seconds = Extra.BaseCooldown(a.id) end
+    if a.group then seconds = a.seconds end   -- (a bandage, a potion: the usual wait)
     if seconds then d.suppressSeconds = seconds end
     UI.Changed()
 end
@@ -1269,15 +1383,25 @@ local function BuildAuraPage(page, tracker, part, counter, resource)
                         text = function(d)
                             local info = d.spellID and C_Spell.GetSpellInfo(d.spellID)
                             local name = info and info.name or "Choose ability"
+                            for _, g in ipairs(Extra.CAST_GROUPS) do
+                                if d.castGroup == g.key then name = g.name end
+                            end
                             return d.trackerOf and (name .. " (debuff)") or name
                         end,
                         items = function(d)
                             local items = {}
+                            local sep = false
                             for _, a in ipairs(KindAbilities(d)) do
-                                local known = (d.kind == "tracker") and KnownDuration(a.name)
+                                if a.other and not sep then   -- (a Tracker: the professions, racials... below a title)
+                                    sep = true
+                                    items[#items + 1] = { text = " " , disabled = true }
+                                    items[#items + 1] = { text = "|cffffd100Professions, racials and other|r", disabled = true }
+                                end
+                                local known = (d.kind == "tracker") and not a.other and KnownDuration(a.name)
                                 items[#items + 1] = {
                                     text = known and (a.name .. " (" .. math.floor(known[1] + 0.5) .. " s)") or a.name, icon = a.icon,
                                     selected = function()
+                                        if a.group or d.castGroup then return a.group == d.castGroup end
                                         return d.spellID == a.id
                                             or (HeadsUpAuras_SameAbility ~= nil and HeadsUpAuras_SameAbility(d.spellID, a.id))
                                     end,
@@ -1957,6 +2081,10 @@ local function BuildAfterCastCard(page)
     -- a buff on you (Forever, BuffWatch.lua): the real buff is read from the game out of combat
     local function isBuff(d) return d ~= nil and HeadsUpAuras_BuffOwns ~= nil and HeadsUpAuras_BuffOwns(d) and true or false end
     local function followsImbue(d) return isImbue(d) or isBuff(d) end
+    -- a tracking ability (Find Herbs...): on or off, it never runs out, so no "before it ends" and no stacks
+    local function isTracking(d)
+        return d ~= nil and d.spellID ~= nil and HeadsUpAuras_IsTrackingSpell ~= nil and HeadsUpAuras_IsTrackingSpell(d.spellID) and true or false
+    end
     hideTimer.when = function(d) return not followsImbue(d) end
     local STACKS = {
         { value = 0, text = "Off" },
@@ -1978,7 +2106,7 @@ local function BuildAfterCastCard(page)
     }
     afterCast:Field({
         label = "Warn me",
-        shown = followsImbue,
+        shown = function(d) return followsImbue(d) and not isTracking(d) end,
         usable = function(d) return HasAbility(d) and d.trackShow ~= "while" end,
         tip = function(tt, d)
             tt:AddLine("When the icon shows", 1, 0.82, 0)
@@ -1991,6 +2119,18 @@ local function BuildAfterCastCard(page)
             end
         end,
         controls = { Choice("imbueWarn", IMBUE_WARN, 0) },
+    })
+    -- whose buff counts: anyone's (another druid's Mark of the Wild, any rank) or only the one you cast
+    local BUFF_FROM = {
+        { value = "any", text = "Anyone's" },
+        { value = "mine", text = "Only mine" },
+    }
+    afterCast:Field({
+        label = "Counts",
+        shown = function(d) return isBuff(d) and not isTracking(d) end,   -- (Find Herbs... is only yours)
+        usable = HasAbility,
+        tip = Tip("Whose buff counts", "Anyone's: the buff counts whoever put it on you, and any rank of it (another druid's Mark of the Wild is as good as yours). Only mine: only the buff you cast yourself counts; the same buff from someone else is ignored.", "In combat the game hides the buffs: a buff someone gives you in combat is seen when the fight ends."),
+        controls = { Choice("buffFrom", BUFF_FROM, "any") },
     })
     -- "Also counts": other abilities that do the same job (only one can be on: Rockbiter OR Flametongue,
     -- one armor of the mage...). The icon shows only when none of them is on. Stored by NAME (any rank).
@@ -2040,6 +2180,7 @@ local function BuildAfterCastCard(page)
         label = "Also show at",
         -- only for a buff that was seen with more than one stack (Lightning Shield...): Skyfury has none
         shown = function(d)
+            if isTracking(d) then return false end
             return isBuff(d) and HeadsUpAuras_BuffStacks ~= nil and HeadsUpAuras_BuffStacks(d) > 1
                 or (d ~= nil and (d.buffStacks or 0) > 0 and isBuff(d))
         end,
