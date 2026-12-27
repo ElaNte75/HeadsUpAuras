@@ -2,7 +2,7 @@
 
 ## Τι είναι το project
 
-Το WoW addon **HeadsUpAuras** (v1.4): δείχνει το «πάτησέ το τώρα» εικονίδιο τη
+Το WoW addon **HeadsUpAuras** (v1.6.4): δείχνει το «πάτησέ το τώρα» εικονίδιο τη
 στιγμή που χρειάζεται, με συνθήκες που ορίζει ο χρήστης (health, resources,
 cooldowns, empowered abilities, combat state κ.ά.).
 
@@ -13,6 +13,35 @@ values»). Ο χρήστης δεν θέλει να συντηρεί δύο addo
 **Πού δουλεύουμε:** ο χρήστης παίζει Forever → η δουλειά γίνεται στον φάκελο
 `_forever_\Interface\AddOns\HeadsUpAuras`. Το αντίγραφο στο `_retail_\...\HeadsUpAuras`
 ΔΕΝ πειράζεται (δουλεύει όπως είναι). Κοινές αλλαγές μόνο με ρητή συμφωνία.
+
+*(Από 12/2026: οι αλλαγές γίνονται στο repo και αντιγράφονται ΚΑΙ στους δύο φακέλους· να είναι ίδιοι.)*
+
+## ΠΟΥ ΜΕΙΝΑΜΕ (27/12/2026) — διάβασε πρώτα αυτό
+
+**1.6.4 έτοιμη** (GitHub, οι δύο φάκελοι του παιχνιδιού, zip στην επιφάνεια εργασίας). Στο CurseForge την ανεβάζει
+ο χρήστης μόνος του. Ελέγχθηκε εκτός παιχνιδιού, ΑΔΟΚΙΜΑΣΤΗ μέσα στο παιχνίδι. Τι άλλαξε:
+- Νέο `KnownDurationsForever.lua` (φτιάχνεται από `tools/make_durations_forever.py <build>`): διάρκειες από τα
+  δεδομένα του Forever, μόνο abilities που μαθαίνει παίκτης, με δικό του χρόνο ανά rank. Στο retail δεν κάνει τίποτα.
+  Τα combo finishers (Rupture, Slice and Dice) έχουν τον χρόνο του 1 πόντου.
+- Μετρητές «Only this character»: αντέχουν όταν το Forever κρύψει το όνομα του realm (`HeadsUpAuras_IsChar`).
+
+**Επόμενο: patch 12.2 (αναμένεται 16-17/2/2027), δουλειά για μέσα Ιανουαρίου.**
+- Στο PTR 12.2.0.71601 τα έγγραφα API δίνουν «SecretCapability»: το `SetAlpha` θέλει τιμή «Color», ενώ
+  `UnitHealthPercent` / `UnitPowerPercent` / `EvaluateRemainingDuration` με curve δίνουν «Scalar, Format». Αν μείνει
+  έτσι, σταματούν οι συνθήκες health / resource / cooldown σε μάχη (`HeadsUpAuras.lua`, frames A, C, E, F, G, M, P).
+  Πιθανός δρόμος: ColorCurve ή `SetAlphaFromBoolean`. Θέλει δοκιμή στο PTR.
+- Να δοκιμαστεί το «Empowered» (glow), interface 120200 στο toc, νέα KnownDurations / KnownGlows.
+- Τα KnownDurations / KnownGlows του retail ξαναφτιάχτηκαν με 12.1.7.71586: ίδια, δεν χρειάστηκε αλλαγή.
+
+**Ιδέα που περιμένει απόφαση:** να μαθαίνει μόνο του ό,τι χρησιμοποιείται και έχει cooldown (+ αφαίρεση από τη λίστα).
+
+**1.6.3 (7/12):** «Counts» Anyone's / Only mine (`buffFrom`), trackers για professions / racials / General κάτω από
+διαχωριστικό, tracking on/off (Find Herbs), Bandage 60 s και Potion 120 s (`castGroup`, επιβεβαιωμένα από τα δεδομένα).
+
+**Προσοχή:** το `Settings.lua` έχει ~198 local στο κύριο σώμα (όριο Lua 200, πάνω από αυτό δεν φορτώνει και τα
+settings δεν ανοίγουν). Νέα helpers μόνο στον πίνακα `Extra`. Έλεγχος: `lupa.lua51` (πιάνει και το όριο).
+
+Ό,τι ακολουθεί είναι παλιότερο ιστορικό (11/2026)· το `ForeverProbe.lua` δεν υπάρχει πια.
 
 ## Κανόνας για κάθε αλλαγή (απόφαση χρήστη 7/11/2026)
 
@@ -184,7 +213,7 @@ removed + byInstance) και «known instances» στο `[combat] entered`. Comb
    build 16000–20000) και μαζεύει τις διαφορές (spec API, imbue κ.λπ.), ώστε ένα addon να
    κάνει διαφορετικά πράγματα σε κάθε παιχνίδι. Μετά: αφαίρεση του `HeadsUpAuras_Forever.toc`
    (το κύριο toc έχει ήδη και τα δύο interface).
-2. **KnownDurations για Forever**: ο πίνακας είναι από retail, το Forever έχει άλλα
+2. ~~**KnownDurations για Forever**~~ (έγινε στην 1.6.4): ο πίνακας είναι από retail, το Forever έχει άλλα
    ονόματα/διάρκειες (Rockbiter 60 λεπτά δεν υπάρχει). Να παραχθεί/συμπληρωθεί.
 3. **Buff watcher για κανονικά buffs** (όχι imbue): τα auras του player δεν διαβάζονται σε μάχη
    (secret). Έξω από μάχη διαβάζονται. Προτείνεται: cast + γνωστή διάρκεια + έλεγχος εκτός μάχης,
@@ -221,9 +250,11 @@ removed + byInstance) και «known instances» στο `[combat] entered`. Comb
 - `ImbueWatch.lua` — forever-only: weapon imbue tracker (δέχεται όλα τα ranks).
 - `ForeverRanks.lua` — forever-only: ranks = ένα ability, φίλτρο λίστας Tracker.
 - `BuffWatch.lua` — forever-only: tracker buff πάνω σου (πραγματική διάρκεια, διόρθωση εκτός μάχης, stacks).
-- `ForeverProbe.lua` (267) — forever-only, ΠΡΟΣΩΡΙΝΟ καταγραφικό (`HeadsUpAurasDB.probe`).
 - `Minimap.lua`, `KeyText.lua` — minimap icon, keybind text.
+- `KnownDurationsForever.lua` — διάρκειες του Forever (παράγεται, δεν γράφεται με το χέρι).
+- `ForeverReactive.lua` — forever-only: «Available» για Overpower κ.λπ., glow μόνο από εκμάθηση.
+- `Options.lua` — παράθυρο Options.
 - `KnownDurations.lua`, `KnownGlows.lua` — δεδομένα (retail-derived· εξαιρούνται του ορίου μεγέθους).
 - `Media/fx/` — εικόνες εφέ (rim_w1-3, aura_1-3, κ.ά.), `Media/`, `Sounds/`.
-- `AGENTS.md`, `NOTES.md` — εσωτερικά αρχεία εργασίας (ΔΕΝ ανεβαίνουν στο GitHub).
+- `AGENTS.md`, `NOTES.md` — εσωτερικά αρχεία εργασίας (στο GitHub, όχι στο zip).
 - SavedVariables: `HeadsUpAurasDB` (στο `_forever_\WTF\Account\<ACCOUNT>\SavedVariables\`).

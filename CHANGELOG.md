@@ -1,5 +1,13 @@
 # HeadsUpAuras changelog
 
+## 1.6.4 (2026-12-27)
+
+**Changed**
+- WoW Forever: trackers now suggest the durations of Forever instead of the retail ones (Rip, Rend, Flame Shock, Corruption, Polymorph...), and each rank has its own time. Trackers you already made keep their time.
+**Fixed**
+- WoW Forever: counters set to "this character only" will keep working when the game hides realm names.
+- Checked against the current versions of the game: retail 12.1.7 and WoW Forever 1.60.1.
+
 ## 1.6.3 (2026-12-07)
 
 **New**

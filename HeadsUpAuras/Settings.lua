@@ -185,7 +185,10 @@ local function SuggestedDuration(spellID)
     local info = C_Spell.GetSpellInfo(spellID)
     local known = info and HeadsUpAurasDurations and HeadsUpAurasDurations[select(2, UnitClass("player"))]
     known = known and known[info.name]
-    if known then return math.min(math.max(math.floor(known[1] + 0.5), 1), MAX_HIDE), true end
+    if known then   -- (known[3], Forever only: a rank that lasts another time than the others)
+        local seconds = known[3] and known[3][spellID] or known[1]
+        return math.min(math.max(math.floor(seconds + 0.5), 1), MAX_HIDE), true
+    end
     local desc = C_Spell.GetSpellDescription(spellID)
     if type(desc) ~= "string" or issecretvalue(desc) or desc == "" then return nil end
     desc = desc:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
@@ -1399,7 +1402,7 @@ local function BuildAuraPage(page, tracker, part, counter, resource)
                                 end
                                 local known = (d.kind == "tracker") and not a.other and KnownDuration(a.name)
                                 items[#items + 1] = {
-                                    text = known and (a.name .. " (" .. math.floor(known[1] + 0.5) .. " s)") or a.name, icon = a.icon,
+                                    text = known and (a.name .. " (" .. math.floor((known[3] and known[3][a.id] or known[1]) + 0.5) .. " s)") or a.name, icon = a.icon,
                                     selected = function()
                                         if a.group or d.castGroup then return a.group == d.castGroup end
                                         return d.spellID == a.id

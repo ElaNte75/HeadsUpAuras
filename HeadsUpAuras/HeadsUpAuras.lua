@@ -2887,6 +2887,18 @@ function HeadsUpAuras_CharKey()
     return (UnitName("player") or "?") .. "-" .. (GetRealmName() or "?")
 end
 
+-- is this the character that made the counter? WoW Forever is going to hide the name of the realm (it becomes empty),
+-- so when either side has no realm the name of the character alone decides (a character's name never has a "-").
+function HeadsUpAuras_IsChar(saved)
+    if saved == nil then return true end
+    local mine = HeadsUpAuras_CharKey()
+    if saved == mine then return true end
+    local savedName, savedRealm = saved:match("^([^%-]*)%-?(.*)$")
+    local myName, myRealm = mine:match("^([^%-]*)%-?(.*)$")
+    if savedName ~= myName then return false end
+    return savedRealm == "" or savedRealm == "?" or myRealm == "" or myRealm == "?"
+end
+
 -- The professions an item belongs to, from its kind in the game (trade goods): { [skillLine] = "Name" }, or nil when
 -- the kind says nothing (then the choice "by profession" is not offered). Cloth is Tailoring, leather is Skinning or Leatherworking,
 -- ore and stone is Mining, herbs are Herbalism, fish and meat are Fishing or Cooking.
@@ -2921,7 +2933,7 @@ end
 function HeadsUpAuras_CounterAllowed(cfg, placing)
     local who = cfg.ctWho or "spec"
     if who == "all" then return true end
-    if who == "char" then return cfg.ctChar == nil or cfg.ctChar == HeadsUpAuras_CharKey() end
+    if who == "char" then return HeadsUpAuras_IsChar(cfg.ctChar) end
     if who == "prof" then
         local lines = HeadsUpAuras_ItemProfessions(cfg.itemID)
         return placing or lines == nil or HasProfession(lines)
@@ -2934,7 +2946,7 @@ function HeadsUpAuras_AuraListed(a)
     if a.kind == "counter" or a.kind == "resource" then
         local who = a.ctWho or "spec"
         if who == "all" or who == "prof" then return true end
-        if who == "char" then return a.ctChar == nil or a.ctChar == HeadsUpAuras_CharKey() end
+        if who == "char" then return HeadsUpAuras_IsChar(a.ctChar) end
     end
     return a.class == playerClass
 end
