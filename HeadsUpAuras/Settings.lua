@@ -2107,6 +2107,27 @@ local function BuildAfterCastCard(page)
         { value = 300, text = "5 minutes before it ends" },
         { value = 600, text = "10 minutes before it ends" },
     }
+    -- a buff whose length is known: only the times that make sense for it, up to a third of its length and the five
+    -- longest of them (30 seconds: 3, 5, 10; 1 hour: 30 seconds to 10 minutes). A time chosen earlier stays in the list.
+    local BUFF_WARN = {
+        { value = 3, text = "3 seconds before it ends" },
+        { value = 5, text = "5 seconds before it ends" },
+        { value = 10, text = "10 seconds before it ends" },
+    }
+    for i = 2, #IMBUE_WARN do BUFF_WARN[#BUFF_WARN + 1] = IMBUE_WARN[i] end
+    local function WarnList(d)
+        local length = isBuff(d) and HeadsUpAuras_BuffLength(d)
+        if not length then return IMBUE_WARN end
+        local last = 0
+        for i, o in ipairs(BUFF_WARN) do
+            if o.value <= length / 3 then last = i end
+        end
+        local list = { IMBUE_WARN[1] }
+        for i, o in ipairs(BUFF_WARN) do
+            if (i <= last and i > last - 5) or o.value == d.imbueWarn then list[#list + 1] = o end
+        end
+        return list
+    end
     afterCast:Field({
         label = "Warn me",
         shown = function(d) return followsImbue(d) and not isTracking(d) end,
@@ -2121,7 +2142,7 @@ local function BuildAfterCastCard(page)
                 tt:AddLine("It shows from that moment until the imbue is back on the weapon.", 0.7, 0.7, 0.7, true)
             end
         end,
-        controls = { Choice("imbueWarn", IMBUE_WARN, 0) },
+        controls = { Choice("imbueWarn", WarnList, 0) },
     })
     -- whose buff counts: anyone's (another druid's Mark of the Wild, any rank) or only the one you cast
     local BUFF_FROM = {

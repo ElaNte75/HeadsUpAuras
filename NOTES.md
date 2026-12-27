@@ -38,8 +38,12 @@ values»). Ο χρήστης δεν θέλει να συντηρεί δύο addo
   ταιριάζουν σε σύντομα buffs (Seal of Righteousness, 30 s). Να βγαίνουν ανάλογα με τη διάρκεια που έμαθε το addon
   (`HeadsUpAurasDB.buffs[όνομα].dur`): για 30 s π.χ. 10 / 5 / 3 δευτερόλεπτα πριν. Πρόταση: τιμές έως το 1/3 της
   διάρκειας, το πολύ 5· όποια τιμή έχει ήδη επιλεγεί μένει. **Υλοποιήθηκε 27/12** στους δύο
-  φακέλους του παιχνιδιού (`WarnList` στο Settings.lua, `HeadsUpAuras_BuffLength` στο BuffWatch.lua), ΟΧΙ ακόμα στον κώδικα
-  του GitHub: περιμένει τη δοκιμή του χρήστη. Μετά push· στο CurseForge βγαίνει με την επόμενη έκδοση, όχι μόνο του.
+  φακέλους του παιχνιδιού (`WarnList` στο Settings.lua, `HeadsUpAuras_BuffLength` στο BuffWatch.lua), στο GitHub·
+  ο χρήστης το δοκίμασε στο παιχνίδι: ΟΚ.
+
+**ΓΙΑ ΤΗΝ ΕΠΟΜΕΝΗ ΕΚΔΟΣΗ (1.6.5) — στο GitHub, όχι ακόμα στο CurseForge.** Δεν βγαίνει μόνο του· περιμένει κι άλλες
+αλλαγές (απόφαση χρήστη). Κείμενο για το changelog:
+- `**Changed** - Buff trackers: the "Warn me" choices now follow the length of the buff (a 30 second buff offers 3, 5 and 10 seconds before it ends).`
 
 **Ιδέα που περιμένει απόφαση:** να μαθαίνει μόνο του ό,τι χρησιμοποιείται και έχει cooldown (+ αφαίρεση από τη λίστα).
 

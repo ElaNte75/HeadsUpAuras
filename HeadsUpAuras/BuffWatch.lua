@@ -178,6 +178,12 @@ function HeadsUpAuras_BuffStacks(cfg)
     return l and l.stk or 0
 end
 
+-- how long the buff lasts, in seconds, as it was seen on you (for the "Warn me" choices of the wizard); nil if unknown
+function HeadsUpAuras_BuffLength(cfg)
+    local l = cfg and Learned(NameOf(cfg.spellID))
+    return l and l.dur or nil
+end
+
 local function Remember(name, b)
     if not (HeadsUpAurasDB and name and b) then return end
     HeadsUpAurasDB.buffs = HeadsUpAurasDB.buffs or {}
