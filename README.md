@@ -46,6 +46,10 @@ The add-on was called **HeadsUp** until version 1.1 beta. The name was too close
 - Press **Save aura**. Drag the icon where you want it (or type its position).
 - Hover over any option for a short explanation. Right-click an aura in the list for more (rename, edit, duplicate, deactivate, delete).
 
+## Shared learning (WoW Forever)
+
+In WoW Forever nobody can learn every class alone, so HeadsUp Auras learns from its players: it notes how your abilities work (how long their buffs last, their stacks, weapon imbues, whether they light up, whether a buff survives death) and exchanges these notes with other players of the add-on, through add-on messages in a hidden chat channel and your guild. No name of a character, realm or guild is in the notes, only a random token for each installation. Nothing is sent in combat. It is on by default; to turn it off, untick **Help improve the add-on** in **Options** (the gear button). In Retail nothing is noted or sent.
+
 ## Feedback
 
 Your feedback is very important: tell us what problem you ran into, what you need, or which ability did not work well. Use the **Send feedback** button in the window, or leave a comment on the CurseForge page of the add-on.
@@ -56,6 +60,7 @@ Your feedback is very important: tell us what problem you ran into, what you nee
 - `HeadsUpAuras/UI.lua`: the small interface toolkit (grid, cards, controls).
 - `HeadsUpAuras/Settings.lua`: the settings window.
 - `HeadsUpAuras/KnownGlows.lua`: which abilities can light up, made from the game's own data by `tools/make_glows.py` (run it again after a patch). Do not edit it by hand.
+- `HeadsUpAuras/ForeverShare.lua`: the notes players exchange in WoW Forever; `tools/share_report.py` reads what was collected.
 
 ## License
 

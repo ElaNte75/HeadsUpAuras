@@ -18,6 +18,10 @@ values»). Ο χρήστης δεν θέλει να συντηρεί δύο addo
 
 ## ΠΟΥ ΜΕΙΝΑΜΕ (30/12/2026) — διάβασε πρώτα αυτό
 
+**ΚΑΝΟΝΑΣ ΧΡΗΣΤΗ (30/12): πριν από κάθε update / έκδοση** τρέχουμε από το repo
+`python tools/share_report.py "D:/Battlenet Games/World of Warcraft/_forever_" <build του Forever>` και λέμε στον χρήστη αν οι άλλοι παίκτες
+έμαθαν κάτι καινούριο. Ό,τι είναι σωστό μπαίνει στα δεδομένα του addon.
+
 **Πού είναι τι:** ο κώδικας είναι στο GitHub `ElaNte75/HeadsUpAuras` (main) και ίδιος στους φακέλους
 `_retail_` και `_forever_`. Για δουλειά: νέος κλώνος του repo σε προσωρινό φάκελο, αλλαγή, αντιγραφή και στους δύο φακέλους,
 δοκιμή από τον χρήστη, και μετά το ΟΚ του push. Αυτό το NOTES.md (φάκελος `_retail_`) ανέβηκε και στο
@@ -52,6 +56,20 @@ GitHub στις 30/12. Μια ενημέρωση από το CurseForge app μπ
 Righteous Fury, seals, blessings, aspects, forms, Shadowform, Find Herbs· ΜΕΝΟΥΝ οι stances, flasks. Στο retail οι auras μένουν.
 Δοκιμή: μετά από ανάσταση το εικονίδιο πρέπει να βγει σε ~3 s· και ανάσταση ΜΕΣΑ σε μάχη (τα buffs είναι κρυφά).
 
+### ΔΟΥΛΕΙΑ 2: ΟΛΟΚΛΗΡΩΘΗΚΕ 30/12, η καταγραφή δοκιμάστηκε στο παιχνίδι: ΟΚ
+Στους δύο φακέλους και στο GitHub, όχι ακόμα στο CurseForge. Στο retail δεν κάνει τίποτα.
+- Δοκιμή χρήστη (Paladin): 3 σημειώσεις B, σωστές. Το αρχείο γράφεται στο /reload ή logout με όσα έγιναν ΠΡΙΝ από αυτό.
+- `KnownBuffsForever.lua` (από `tools/make_buffs_forever.py <build>`): 11 stacks, 22 imbues (effect 360, misc = enchant· τα 7 γνωστά ταιριάζουν).
+- `ForeverShare.lua`: σημειώσεις B (buff, διάρκεια, stacks), I (imbue), G (ανάβει), D (θάνατος) σε νέο SavedVariable `HeadsUpAurasShareDB`.
+  Κανάλι `HeadsUpAurasData` + GUILD, prefix `HeadsUpAu`, όχι σε μάχη, χωρίς ονόματα (τυχαίο token), όριο ανά αποστολέα.
+- Χρησιμοποιείται αμέσως μόνο ό,τι λένε 2+ άλλοι (imbues, glows, stacks, διάρκεια)· όσα έμαθε το ίδιο το addon υπερισχύουν.
+- Επιλογή «Help improve the add-on» στα Options (`options.shareData`), ανοιχτή από την αρχή (απόφαση χρήστη).
+- Τα κείμενα στο `release/` και στο README γράφτηκαν· η σελίδα του CurseForge θέλει ενημέρωση ΜΑΖΙ με την 1.6.5.
+- Αδοκίμαστα στο παιχνίδι: αν δύο πραγματικοί παίκτες ακούν ο ένας τον άλλον, και οι σημειώσεις θανάτου, stacks, imbues, glow.
+- Changelog: `**Added** - WoW Forever: stacks and shaman weapon imbues are known from the start. HeadsUp Auras now learns how abilities work together with other players (no names, never in combat); turn it off in Options, "Help improve the add-on".`
+
+Η αρχική περιγραφή (για αναφορά):
+
 ### ΔΟΥΛΕΙΑ 2 — δεδομένα από άλλους παίκτες του ίδιου server (ζητήθηκε από τον χρήστη· το τι ακριβώς θέλει συμφωνία πρώτα)
 Θέλει τη μέθοδο που έχουμε σε άλλο add-on: διάρκειες buffs, πότε χάνονται κ.λπ., για όλες τις κλάσεις.
 - Πρότυπο: Runbook, `Share/Share.lua` (`_forever_\Interface\AddOns\Runbook`) και NOTES.md του repo `ElaNte75/Runbook`: κρυφό
@@ -62,7 +80,17 @@ Righteous Fury, seals, blessings, aspects, forms, Shadowform, Find Herbs· ΜΕ�
   διάρκειες με talents (`.buffs`). Χρειάζεται αρκετούς χρήστες στον ίδιο server και έλεγχο των δεδομένων που έρχονται.
 - Μοντέλο: Opus (σχεδιασμός + αλλαγές σε πολλά αρχεία).
 
-**Επόμενο βήμα:** συμφωνία για τη Δουλειά 2 (πρόταση: αρχή μόνο με όσα «ανάβουν» στο Forever). Και οι δύο για την 1.6.5.
+**Έρευνα 30/12 (πριν το σχέδιο):**
+- Το μοίρασμα των «ανάβουν» μάλλον δεν έχει αντικείμενο: στα SavedVariables του Forever δεν υπάρχει καθόλου `learned` (κανένα glow από
+  τις 7/11), και ο πίνακας `SpellActivationOverlay` δεν υπάρχει στο wago.tools για τα Forever builds 71037 / 71619 (στο retail υπάρχει).
+- Runbook: 270 εγγραφές από 6 άλλα παιχνίδια (tokens), άρα λίγοι παίκτες ακούγονται.
+- Stacks / charges υπάρχουν στα δεδομένα (`SpellAuraOptions`, 23 abilities κλάσεων). Τα enchant ids των imbues του Shaman ΔΕΝ βγαίνουν
+  από το `SpellEffect` (effect 54)· να δοκιμαστεί το `SpellItemEnchantment` με το όνομα, σύγκριση με τα 6 που έμαθε το addon.
+- Πρόταση: όχι μοίρασμα· έτοιμα stacks και imbues από τα δεδομένα, όπως το `KnownDurationsForever.lua`.
+
+(Ο χρήστης αποφάσισε: και έτοιμα δεδομένα ΚΑΙ μοίρασμα.)
+
+**Επόμενο βήμα:** έκδοση 1.6.5 όταν το πει ο χρήστης (πρώτα `share_report.py`, μαζί και το κείμενο της σελίδας του CurseForge). Και οι δύο για την 1.6.5.
 
 ## 1.6.4 και 12.2 (27/12/2026)
 

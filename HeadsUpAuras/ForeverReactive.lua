@@ -24,6 +24,7 @@ function HeadsUpAuras_OwnGlowsOnly() return true end
 -- and its box is grey: the player cannot make an icon that never shows.
 function HeadsUpAuras_GlowNeverSeen(cfg)
     if not cfg or not cfg.spellID then return false end
+    if HeadsUpAuras_HeardGlow and HeadsUpAuras_HeardGlow(cfg.spellID) then return false end   -- (other players saw it: ForeverShare.lua)
     local learned = HeadsUpAurasDB and HeadsUpAurasDB.learned
     local forClass = learned and learned[cfg.class or HeadsUpAuras_GetPlayerClass()]
     if not forClass then return true end

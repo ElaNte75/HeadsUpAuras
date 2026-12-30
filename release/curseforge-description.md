@@ -57,6 +57,10 @@ The icon shows only when **all** your conditions are true. Hover over any option
 
 Since patch 12.0 the game hides some values from add-ons during combat (your health, your main resource, cooldowns). HeadsUp Auras is built for that: it shows icons for those conditions without ever reading the hidden values. Because of the same rule, the **sound** works only where the game lets an add-on know what is happening, which includes abilities lighting up, your second resource (runes, Holy Power, combo points...) and the enemy being alive. We would rather tell you than promise what the game does not allow.
 
+## Shared learning (WoW Forever)
+
+In WoW Forever nobody can learn every class alone, so HeadsUp Auras learns from its players: it notes how your abilities work (how long their buffs last, their stacks, weapon imbues, whether they light up, whether a buff survives death) and exchanges these notes with other players of the add-on, through add-on messages in a hidden chat channel and your guild. No name of a character, realm or guild is in the notes, only a random token for each installation. Nothing is sent in combat. It is on by default; to turn it off, untick **Help improve the add-on** in **Options** (the gear button). In Retail nothing is noted or sent.
+
 ## Beta
 
 HeadsUp Auras is in **beta (1.2 beta)**. It was built and tested on a Death Knight; other classes should work, but they are not tested yet. **Your feedback is very important to us.** Tell us what problem you ran into, what you need, or which ability did not work well, so we can make it better: use the **Send feedback** button in the window, or leave a comment on this page.

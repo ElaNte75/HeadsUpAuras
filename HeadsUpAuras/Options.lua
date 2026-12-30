@@ -63,7 +63,7 @@ end
 ------------------------------------------------------------
 local frame = S.frame
 local panel = UI.Box(frame, C.window, C.accent)
-panel:SetSize(330, 232)
+panel:SetSize(330, HeadsUpAuras_SetShare and 262 or 232)   -- (Forever has one more row)
 panel:SetPoint("TOPRIGHT", S.header, "BOTTOMRIGHT", -12, -6)
 panel:SetFrameLevel(frame:GetFrameLevel() + 40)
 panel:EnableMouse(true)
@@ -116,6 +116,15 @@ minimapCheck:SetPoint("TOPLEFT", hideCheck, "BOTTOMLEFT", 0, -34)
 UI.Tip(minimapCheck, Tip("Show minimap button", "Tick it to have the HeadsUp Auras button on the edge of the minimap.",
     "HeadsUp Auras is always in the add-on menu of the minimap, so the button starts hidden. /hua minimap does the same."))
 
+-- (Forever, ForeverShare.lua) learning from each other how the abilities work
+local shareCheck
+if HeadsUpAuras_SetShare then
+    shareCheck = UI.Check(panel, 290, "Help improve the add-on")
+    shareCheck:SetPoint("TOPLEFT", minimapCheck, "BOTTOMLEFT", 0, -8)
+    UI.Tip(shareCheck, Tip("Help improve the add-on", "HeadsUp Auras notes how your abilities work (how long their buffs last, their stacks, whether they light up) and exchanges it with other players of the add-on, so it knows the abilities of every class.",
+        "No name of a character, realm or guild is sent. Nothing is sent in combat. Not ticked: nothing is noted, sent or heard."))
+end
+
 local closeButton = UI.Button(panel, "Got it", 90, true)
 closeButton:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -16, 14)
 closeButton:SetScript("OnClick", function() panel:Hide() end)
@@ -126,6 +135,7 @@ local function Sync()
     reopenCheck:SetValue(o.combatReopen)
     reopenCheck:SetOn(o.combatHide)   -- (only with "Hide the windows in combat")
     minimapCheck:SetValue(HeadsUpAuras_IsMinimapButtonShown and HeadsUpAuras_IsMinimapButtonShown())
+    if shareCheck then shareCheck:SetValue(HeadsUpAuras_ShareEnabled()) end
     PaintThemeButtons()
 end
 -- Minimap.lua calls this after /hua minimap
@@ -145,6 +155,12 @@ minimapCheck:SetScript("OnClick", function(self)
     if HeadsUpAuras_SetMinimapButtonShown then HeadsUpAuras_SetMinimapButtonShown(not self.checked) end
     Sync()
 end)
+if shareCheck then
+    shareCheck:SetScript("OnClick", function(self)
+        HeadsUpAuras_SetShare(not self.checked)
+        Sync()
+    end)
+end
 panel:SetScript("OnShow", Sync)
 
 -- the gear opens / closes it; only one of the small panels of the header is open at a time

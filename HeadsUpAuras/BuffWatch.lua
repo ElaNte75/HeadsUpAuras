@@ -195,6 +195,8 @@ function HeadsUpAuras_BuffOwns(cfg)
     if HeadsUpAuras_ImbueOwns and HeadsUpAuras_ImbueOwns(cfg) then return false end
     local name = NameOf(cfg.spellID)
     if Learned(name) or NoEnd(cfg.spellID, name) then return true end
+    -- (Forever: a buff on you with stacks, from the game's own data; KnownBuffsForever.lua)
+    if name and HeadsUpAurasKnownBuffs and HeadsUpAurasKnownBuffs.stacks[name] then return true end
     if HeadsUpAuras_IsTrackingSpell(cfg.spellID, name) then return true end   -- (Find Herbs...: on or off)
     local b = ReadBuff(cfg.spellID, name)
     return b and true or false
@@ -202,14 +204,18 @@ end
 
 -- the most stacks the buff was seen with (for the stacks option of the wizard); 0 if unknown
 function HeadsUpAuras_BuffStacks(cfg)
-    local l = cfg and Learned(NameOf(cfg.spellID))
-    return l and l.stk or 0
+    local name = cfg and NameOf(cfg.spellID)
+    local l = Learned(name)
+    local known = name and HeadsUpAurasKnownBuffs and HeadsUpAurasKnownBuffs.stacks[name] or 0
+    local heard = cfg and HeadsUpAuras_HeardBuff and HeadsUpAuras_HeardBuff(cfg.spellID) or 0   -- (other players, Forever)
+    return math.max(l and l.stk or 0, known, heard)
 end
 
 -- how long the buff lasts, in seconds, as it was seen on you (for the "Warn me" choices of the wizard); nil if unknown
 function HeadsUpAuras_BuffLength(cfg)
     local l = cfg and Learned(NameOf(cfg.spellID))
-    return l and l.dur or nil
+    if l and l.dur then return l.dur end
+    return cfg and HeadsUpAuras_HeardBuff and select(2, HeadsUpAuras_HeardBuff(cfg.spellID)) or nil   -- (other players, Forever)
 end
 
 local function Remember(name, b)
@@ -256,7 +262,8 @@ local function Sync()
         local b = ReadBuff(c.spellID, name, mine)
         if b == nil then return end
         if b then Remember(name, b)
-        elseif not Learned(name) and not NoEnd(c.spellID, name) and not HeadsUpAuras_IsTrackingSpell(c.spellID, name) then return end   -- not a buff we know
+        elseif not Learned(name) and not NoEnd(c.spellID, name)
+            and not (name and HeadsUpAurasKnownBuffs and HeadsUpAurasKnownBuffs.stacks[name]) and not HeadsUpAuras_IsTrackingSpell(c.spellID, name) then return end   -- not a buff we know
         -- "Also counts" (cfg.alsoCounts = { [ability name] = true }): any of those buffs is fine too;
         -- the one that lasts longest is followed
         if type(c.alsoCounts) == "table" then
@@ -336,7 +343,9 @@ local function AfterCast(spellID)
             return
         end
         local dur = l and l.dur
-        if not dur and not group then dur = DescDuration(spellID) end   -- (a time in the text of an aspect is not its length)
+        if not dur and not group then   -- (a time in the text of an aspect is not its length)
+            dur = HeadsUpAuras_HeardBuff and select(2, HeadsUpAuras_HeardBuff(spellID)) or DescDuration(spellID)
+        end
         -- a tracking ability (Find Herbs...) has no end: hidden until it is turned off (death...)
         local tracking = not dur and HeadsUpAuras_IsTrackingSpell(spellID, castName)
         if not dur and not tracking and not group then return end

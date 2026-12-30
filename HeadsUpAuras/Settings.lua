@@ -252,6 +252,7 @@ local function TimesLearned(spellID)
             if HeadsUpAuras_SameAbility(id, spellID) then return n end
         end
     end
+    if HeadsUpAuras_HeardGlow and HeadsUpAuras_HeardGlow(spellID) then return 0 end   -- (Forever: other players saw it, not you)
     return nil
 end
 local function AbilityLearned(spellID)
@@ -2352,6 +2353,8 @@ local function BuildAbilityPage(page)
             if #names > 0 then
                 tt:AddLine("It can light up with: " .. table.concat(names, ", ") .. ".", 0.4, 1, 0.4, true)
                 tt:AddLine("(The game does not tell which one lit it, so any of them counts.)", 0.7, 0.7, 0.7, true)
+            elseif seen == 0 then
+                tt:AddLine("Other players saw this ability light up: ready to use.", 0.4, 1, 0.4, true)
             elseif seen then
                 tt:AddLine("This ability has lit up " .. seen .. " time(s) while you played: ready to use.", 0.4, 1, 0.4, true)
             else

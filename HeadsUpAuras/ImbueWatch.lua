@@ -15,6 +15,10 @@ if not GetWeaponEnchantInfo then return end
 
 -- ability (spell id) -> enchant id the game reports on the weapon
 local SEED = { [8017] = 29 }     -- Rockbiter Weapon
+-- (Forever: every rank of every imbue, from the game's own data; KnownBuffsForever.lua)
+for sid, eid in pairs(HeadsUpAurasKnownBuffs and HeadsUpAurasKnownBuffs.imbues or {}) do SEED[sid] = eid end
+-- (Forever: what other players reported; ForeverShare.lua)
+local function Heard() return HeadsUpAuras_HeardImbues and HeadsUpAuras_HeardImbues() or {} end
 
 local lastSlots
 
@@ -24,7 +28,7 @@ end
 
 local function EnchantFor(spellID)
     local learned = HeadsUpAurasDB and HeadsUpAurasDB.imbues
-    return (learned and learned[spellID]) or SEED[spellID]
+    return (learned and learned[spellID]) or SEED[spellID] or Heard()[spellID]
 end
 
 -- Abilities have ranks (Rockbiter Weapon rank 1, 2, 3 ...): every rank is a different spell id and puts a
@@ -51,7 +55,7 @@ local function EnchantsFor(spellID)
     local name = NameOf(spellID)
     if name then
         local learned = HeadsUpAurasDB and HeadsUpAurasDB.imbues or {}
-        for _, tbl in ipairs({ SEED, learned }) do
+        for _, tbl in ipairs({ SEED, learned, Heard() }) do
             for sid, eid in pairs(tbl) do
                 if sid ~= spellID and NameOf(sid) == name then set[eid], any = true, true end
             end
@@ -66,7 +70,7 @@ local function WantedFor(c)
     local set = EnchantsFor(c.spellID)
     if not set or type(c.alsoCounts) ~= "table" then return set end
     local learned = HeadsUpAurasDB and HeadsUpAurasDB.imbues or {}
-    for _, tbl in ipairs({ SEED, learned }) do
+    for _, tbl in ipairs({ SEED, learned, Heard() }) do
         for sid, eid in pairs(tbl) do
             local n = NameOf(sid)
             if n and c.alsoCounts[n] then set[eid] = true end
@@ -141,7 +145,7 @@ end
 -- after the player cast an ability: did a new enchant appear on a weapon? then that ability makes it.
 local function Learn(spellID, before)
     local after = ReadSlots()
-    if not (after and before and HeadsUpAurasDB) or EnchantFor(spellID) then return end
+    if not (after and before and HeadsUpAurasDB) or (HeadsUpAurasDB.imbues and HeadsUpAurasDB.imbues[spellID]) then return end
     local found, count = nil, 0
     for i = 1, #after do
         local a, b = after[i], before[i]
