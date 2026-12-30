@@ -2088,6 +2088,11 @@ local function BuildAfterCastCard(page)
     local function isTracking(d)
         return d ~= nil and d.spellID ~= nil and HeadsUpAuras_IsTrackingSpell ~= nil and HeadsUpAuras_IsTrackingSpell(d.spellID) and true or false
     end
+    -- (Forever) stays on until you change it: "aura", "aspect", "stance", "form"... (ForeverRanks.lua); nil for the others
+    local function noEnd(d)
+        return d ~= nil and d.spellID ~= nil and HeadsUpAuras_NoEndGroup ~= nil and HeadsUpAuras_NoEndGroup(d.spellID) or nil
+    end
+    local function neverEnds(d) return isTracking(d) or noEnd(d) ~= nil end
     hideTimer.when = function(d) return not followsImbue(d) end
     local STACKS = {
         { value = 0, text = "Off" },
@@ -2130,7 +2135,7 @@ local function BuildAfterCastCard(page)
     end
     afterCast:Field({
         label = "Warn me",
-        shown = function(d) return followsImbue(d) and not isTracking(d) end,
+        shown = function(d) return followsImbue(d) and not neverEnds(d) end,
         usable = function(d) return HasAbility(d) and d.trackShow ~= "while" end,
         tip = function(tt, d)
             tt:AddLine("When the icon shows", 1, 0.82, 0)
@@ -2151,7 +2156,11 @@ local function BuildAfterCastCard(page)
     }
     afterCast:Field({
         label = "Counts",
-        shown = function(d) return isBuff(d) and not isTracking(d) end,   -- (Find Herbs... is only yours)
+        -- (Find Herbs, a stance, a form... are only yours; a paladin aura or an aspect can come from someone else)
+        shown = function(d)
+            local g = noEnd(d)
+            return isBuff(d) and not isTracking(d) and (g == nil or g == "aura" or g == "aspect")
+        end,
         usable = HasAbility,
         tip = Tip("Whose buff counts", "Anyone's: the buff counts whoever put it on you, and any rank of it (another druid's Mark of the Wild is as good as yours). Only mine: only the buff you cast yourself counts; the same buff from someone else is ignored.", "In combat the game hides the buffs: a buff someone gives you in combat is seen when the fight ends."),
         controls = { Choice("buffFrom", BUFF_FROM, "any") },
@@ -2204,7 +2213,7 @@ local function BuildAfterCastCard(page)
         label = "Also show at",
         -- only for a buff that was seen with more than one stack (Lightning Shield...): Skyfury has none
         shown = function(d)
-            if isTracking(d) then return false end
+            if neverEnds(d) then return false end
             return isBuff(d) and HeadsUpAuras_BuffStacks ~= nil and HeadsUpAuras_BuffStacks(d) > 1
                 or (d ~= nil and (d.buffStacks or 0) > 0 and isBuff(d))
         end,
@@ -2245,6 +2254,9 @@ local function BuildAfterCastCard(page)
     afterCast:Note({
         rows = 2,   -- (the tip about learning a buff / an imbue is long)
         text = function(d)
+            if noEnd(d) and isBuff(d) then
+                return "It stays on until you change it: the addon looks if it is on you. " .. ANY_NOTE
+            end
             if isBuff(d) then
                 return "The real time left of the buff is read from the game (out of combat). " .. ANY_NOTE
             end

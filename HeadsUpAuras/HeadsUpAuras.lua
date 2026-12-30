@@ -1181,16 +1181,18 @@ local function CreateIndicator()
         if not cfg or cfg.shape ~= "bar" or cfg.kind == "counter" or cfg.kind == "resource" then return end
         local total = math.max(cfg.suppressSeconds or 10, 1)
         local fraction
+        local noEnd = false   -- (a stance, an aura...: hidden "for a day", there are no seconds to write)
         if ind.editing or ind.preview or ind.dragging then
             fraction = 1 - ((GetTime() % 4) / 4)   -- a sample that loops, to judge the direction and the look
         else
             local left = ind.suppressUntil and (ind.suppressUntil - GetTime()) or 0
+            noEnd = left > 3 * 3600
             fraction = left > 0 and math.min(left / total, 1) or 0
             if fraction == 0 and cfg.trackShow ~= "while" then fraction = 1 end   -- shown when it is gone: a full bar
         end
         -- the seconds left, written on the bar (whole seconds)
         local shown = ""
-        if cfg.barTimeOn ~= false and cfg.barTime ~= "none" and fraction > 0.001 then shown = tostring(math.ceil(fraction * total - 0.001)) end
+        if cfg.barTimeOn ~= false and cfg.barTime ~= "none" and fraction > 0.001 and not noEnd then shown = tostring(math.ceil(fraction * total - 0.001)) end
         if shown ~= self.timeShown then
             self.timeShown = shown
             self.time:SetText(shown)

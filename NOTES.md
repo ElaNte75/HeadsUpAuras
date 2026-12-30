@@ -16,7 +16,55 @@ values»). Ο χρήστης δεν θέλει να συντηρεί δύο addo
 
 *(Από 12/2026: οι αλλαγές γίνονται στο repo και αντιγράφονται ΚΑΙ στους δύο φακέλους· να είναι ίδιοι.)*
 
-## ΠΟΥ ΜΕΙΝΑΜΕ (27/12/2026) — διάβασε πρώτα αυτό
+## ΠΟΥ ΜΕΙΝΑΜΕ (30/12/2026) — διάβασε πρώτα αυτό
+
+**Πού είναι τι:** ο κώδικας είναι στο GitHub `ElaNte75/HeadsUpAuras` (main) και ίδιος στους φακέλους
+`_retail_` και `_forever_`. Για δουλειά: νέος κλώνος του repo σε προσωρινό φάκελο, αλλαγή, αντιγραφή και στους δύο φακέλους,
+δοκιμή από τον χρήστη, και μετά το ΟΚ του push. Αυτό το NOTES.md (φάκελος `_retail_`) ανέβηκε και στο
+GitHub στις 30/12. Μια ενημέρωση από το CurseForge app μπορεί να το σβήσει.
+
+### ΔΟΥΛΕΙΑ 1: ΟΛΟΚΛΗΡΩΘΗΚΕ 30/12, ο χρήστης τη δοκίμασε στο παιχνίδι: ΟΚ
+Είναι στους φακέλους `_retail_` και `_forever_` και στο GitHub (`BuffWatch.lua`, `ForeverRanks.lua`, `HeadsUpAuras.lua`,
+`Settings.lua`), όχι ακόμα στο CurseForge. Στο retail δεν αλλάζει κάτι.
+- Λίστα `NO_END` (ForeverRanks.lua, ένα spell id ανά ability, ομάδες aura / fury / aspect / stance / form / shadow),
+  `HeadsUpAuras_NoEndGroup`. Stealth / Prowl βγήκαν από τη λίστα (το «lasts until cancelled» δεν μετρά ως χρόνος).
+- Χωρίς «Warn me» και stacks. «Counts» μόνο για auras και aspects.
+- Σε μάχη: το cast κρύβει το εικονίδιο· άλλο ability της ίδιας ομάδας το ξαναδείχνει· stances / forms διαβάζονται από τη
+  stance bar (`ReadForms`, `FormSync`), οπότε δουλεύουν και αν δεν είναι buffs με το ίδιο όνομα.
+- Όριο: αν στη μάχη αλλάξεις από Devotion σε άλλη aura και σου δίνει Devotion άλλος paladin, το εικονίδιο μένει ως το τέλος της μάχης.
+- Δεν μπήκαν (δεν είχαν συμφωνηθεί): Metamorphosis, Heart of the Lion, Blood Pact.
+- Changelog: `**Added** - WoW Forever: paladin auras, Righteous Fury, hunter aspects, warrior stances, druid forms and Shadowform can be tracked.`
+
+Η αρχική περιγραφή (για αναφορά):
+
+### ΔΟΥΛΕΙΑ 1 — auras/aspects/stances/forms στη λίστα του Tracker (ζητήθηκε από τον χρήστη, να γίνει στο νέο session)
+Πρόβλημα (μόνο Forever): η Devotion Aura δεν φαίνεται στο New Tracker. Αιτία: `HeadsUpAuras_TrackableOnly`
+(ForeverRanks.lua, `Lasts`) κρατά μόνο abilities με χρόνο στην περιγραφή· όσα δεν έχουν διάρκεια (-1) κόβονται.
+Τι προτάθηκε:
+- Να μπουν: Paladin auras (Devotion, Retribution, Concentration, Fire/Frost/Shadow Resistance) + Righteous Fury, Hunter
+  Aspects, Warrior stances, Druid forms, Shadowform. Έξω: mounts, κλήσεις pet, Stealth/Prowl, Ghost Wolf. Ο χρήστης δεν θέλει
+  άχρηστα στη λίστα. Να φαίνονται και στο «Or any of these» (περνά από το ίδιο φίλτρο).
+- Χωρίς «Warn me» (δεν τελειώνουν), όπως το Find Herbs (`isTracking` στο `BuildAfterCastCard`).
+- BuffWatch `AfterCast`: με dur = nil και όχι tracking κάνει return, άρα cast μέσα σε μάχη δεν κρύβει το εικονίδιο. Να το κρύβει.
+- Χρήση: ένας tracker Devotion, «Or any of these» οι άλλες auras, «Counts» = Only mine.
+- Άγνωστο: αν stances/forms φαίνονται ως buffs με το ίδιο όνομα στο Forever (θέλει δοκιμή).
+Θάνατος (SpellMisc, Attributes_3 bit 0x100000 = μένει μετά τον θάνατο, build 1.60.1.71619): στο Forever ΧΑΝΟΝΤΑΙ auras,
+Righteous Fury, seals, blessings, aspects, forms, Shadowform, Find Herbs· ΜΕΝΟΥΝ οι stances, flasks. Στο retail οι auras μένουν.
+Δοκιμή: μετά από ανάσταση το εικονίδιο πρέπει να βγει σε ~3 s· και ανάσταση ΜΕΣΑ σε μάχη (τα buffs είναι κρυφά).
+
+### ΔΟΥΛΕΙΑ 2 — δεδομένα από άλλους παίκτες του ίδιου server (ζητήθηκε από τον χρήστη· το τι ακριβώς θέλει συμφωνία πρώτα)
+Θέλει τη μέθοδο που έχουμε σε άλλο add-on: διάρκειες buffs, πότε χάνονται κ.λπ., για όλες τις κλάσεις.
+- Πρότυπο: Runbook, `Share/Share.lua` (`_forever_\Interface\AddOns\Runbook`) και NOTES.md του repo `ElaNte75/Runbook`: κρυφό
+  κανάλι + GUILD, addon messages, 1 μήνυμα / 2.5 s, όχι σε μάχη, χωρίς ονόματα, επιβεβαίωση από >1 παίκτες, όριο ανά αποστολέα.
+- Να συζητηθεί πριν την υλοποίηση: διάρκειες, ranks και «χάνεται στον θάνατο» υπάρχουν ήδη στα δεδομένα του παιχνιδιού για όλες
+  τις κλάσεις (`tools/make_durations_forever.py`), άμεσα και χωρίς άλλους παίκτες. Το μοίρασμα αξίζει κυρίως για όσα ΔΕΝ έχουν
+  τα αρχεία: ποια abilities ανάβουν στο Forever (`HeadsUpAurasDB.learned`), enchant ids των imbues (`.imbues`), stacks και
+  διάρκειες με talents (`.buffs`). Χρειάζεται αρκετούς χρήστες στον ίδιο server και έλεγχο των δεδομένων που έρχονται.
+- Μοντέλο: Opus (σχεδιασμός + αλλαγές σε πολλά αρχεία).
+
+**Επόμενο βήμα:** συμφωνία για τη Δουλειά 2 (πρόταση: αρχή μόνο με όσα «ανάβουν» στο Forever). Και οι δύο για την 1.6.5.
+
+## 1.6.4 και 12.2 (27/12/2026)
 
 **1.6.4 ανέβηκε στο CurseForge στις 27/12/2026** (Release· GitHub και οι δύο φάκελοι του παιχνιδιού ίδιοι).
 Ελέγχθηκε εκτός παιχνιδιού, ΑΔΟΚΙΜΑΣΤΗ μέσα στο παιχνίδι. Τι άλλαξε:

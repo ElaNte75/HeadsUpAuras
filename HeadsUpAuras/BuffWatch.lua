@@ -104,6 +104,32 @@ function HeadsUpAuras_IsTrackingSpell(spellID, name)
     return SaysMinimap(spellID) or TrackingName(name)
 end
 
+-- Abilities that stay on until you change them (Forever: paladin auras, aspects, stances, forms; ForeverRanks.lua).
+-- nil for any other ability, and always on retail.
+local function NoEnd(spellID, name)
+    return HeadsUpAuras_NoEndGroup and HeadsUpAuras_NoEndGroup(spellID, name) or nil
+end
+
+-- The stance bar (stances, forms, Shadowform...) tells which one is on, in combat too: { [name] = true / false }
+local lastForms, seenOn = {}, {}   -- the bar as it was read last; the names seen "on" (so their "off" can be trusted)
+local function ReadForms()
+    local out = {}
+    if not (GetNumShapeshiftForms and GetShapeshiftFormInfo) then return out end
+    local okN, num = pcall(GetNumShapeshiftForms)
+    if not okN or type(num) ~= "number" or Secret(num) then return out end
+    for i = 1, num do
+        local ok, _, active, _, id = pcall(GetShapeshiftFormInfo, i)
+        if ok and not Secret(active) and not Secret(id) then
+            local name = NameOf(id)
+            if name then
+                out[name] = active and true or false
+                if active then seenOn[name] = true end
+            end
+        end
+    end
+    return out
+end
+
 -- was the aura put on you by you (or your pet)?
 local function FromMe(a)
     local src, mine = a.sourceUnit, a.isFromPlayerOrPlayerPet
@@ -135,6 +161,8 @@ local function ReadBuff(spellID, name, onlyMine)
         -- a tracking ability (Find Herbs...): on = like a buff without an end, off = gone
         local t = TrackingState(spellID, name)
         if t then return { left = nil, dur = 0, stk = 0 } end
+        -- a stance / form that is on but is not among the buffs
+        if NoEnd(spellID, name) and ReadForms()[name or NameOf(spellID)] then return { left = nil, dur = 0, stk = 0 } end
         return false
     end
     if Secret(a) or type(a) ~= "table" then return nil end
@@ -166,7 +194,7 @@ function HeadsUpAuras_BuffOwns(cfg)
     if cfg.castGroup then return false end   -- (any bandage / any potion: a plain timer, HeadsUpAuras.lua)
     if HeadsUpAuras_ImbueOwns and HeadsUpAuras_ImbueOwns(cfg) then return false end
     local name = NameOf(cfg.spellID)
-    if Learned(name) then return true end
+    if Learned(name) or NoEnd(cfg.spellID, name) then return true end
     if HeadsUpAuras_IsTrackingSpell(cfg.spellID, name) then return true end   -- (Find Herbs...: on or off)
     local b = ReadBuff(cfg.spellID, name)
     return b and true or false
@@ -205,6 +233,7 @@ local function SetUntil(ind, new)
     local old = ind.suppressUntil
     local running = old and old > now
     if new then
+        if running and old - now > 20 * 3600 and new - now > 20 * 3600 then return false end   -- (no end: already hidden)
         if not running or math.abs(old - new) > 1.5 then ind.suppressUntil = new; return true end
     elseif running then
         ind.suppressUntil = nil; return true
@@ -217,6 +246,7 @@ local function Sync()
     if InCombatLockdown() then return end
     local changed = false
     local now = GetTime()
+    if HeadsUpAuras_NoEndGroup then lastForms = ReadForms() end
     HeadsUpAuras_EachIndicator(function(ind)
         local c = ind.cfg
         if not (c and c.suppressEnabled and c.spellID and c.kind == "tracker") or c.castGroup then return end
@@ -226,7 +256,7 @@ local function Sync()
         local b = ReadBuff(c.spellID, name, mine)
         if b == nil then return end
         if b then Remember(name, b)
-        elseif not Learned(name) and not HeadsUpAuras_IsTrackingSpell(c.spellID, name) then return end   -- not a buff we know
+        elseif not Learned(name) and not NoEnd(c.spellID, name) and not HeadsUpAuras_IsTrackingSpell(c.spellID, name) then return end   -- not a buff we know
         -- "Also counts" (cfg.alsoCounts = { [ability name] = true }): any of those buffs is fine too;
         -- the one that lasts longest is followed
         if type(c.alsoCounts) == "table" then
@@ -252,23 +282,64 @@ local function Sync()
     if changed then HeadsUpAuras_RefreshAll() end
 end
 
+-- in combat: the stance bar changed. A tracked stance / form that is on hides the icon; one that was just left shows it.
+local function FormSync()
+    if not HeadsUpAuras_NoEndGroup then return end
+    if not InCombatLockdown() then Sync() return end
+    local before, forms = lastForms, ReadForms()
+    lastForms = forms
+    local changed = false
+    local now = GetTime()
+    HeadsUpAuras_EachIndicator(function(ind)
+        local c = ind.cfg
+        if not (c and c.suppressEnabled and c.spellID and c.kind == "tracker") or c.castGroup then return end
+        local name = NameOf(c.spellID)
+        if not name or not NoEnd(c.spellID, name) then return end
+        local on, left = forms[name], before[name] and forms[name] == false
+        if type(c.alsoCounts) == "table" then
+            for alt in pairs(c.alsoCounts) do
+                on = on or forms[alt]
+                left = left or (before[alt] and forms[alt] == false)
+            end
+        end
+        if on then
+            if SetUntil(ind, now + HideFor(c, nil)) then changed = true end
+        elseif left then
+            if SetUntil(ind, nil) then changed = true end
+        end
+    end)
+    if changed then HeadsUpAuras_RefreshAll() end
+end
+
 -- after a cast of a buff ability (in combat too): the timer runs for the real length of the buff
 local function AfterCast(spellID)
     local castName = NameOf(spellID)
     if not castName then return end
+    local group = NoEnd(spellID, castName)
+    -- (casting a form that is on turns it off)
+    local turnedOff = group and seenOn[castName] and ReadForms()[castName] == false
     local changed = false
     local now = GetTime()
     HeadsUpAuras_EachIndicator(function(ind)
         local c = ind.cfg
         if not (c and c.suppressEnabled and c.spellID and c.kind == "tracker") or c.castGroup then return end
         local alt = type(c.alsoCounts) == "table" and c.alsoCounts[castName]
-        if NameOf(c.spellID) ~= castName and not alt then return end
+        if NameOf(c.spellID) ~= castName and not alt then
+            -- another one of the same group (one aspect takes the place of the other): the tracked one is gone
+            if group and InCombatLockdown() and NoEnd(c.spellID) == group and SetUntil(ind, nil) then changed = true end
+            return
+        end
         if HeadsUpAuras_ImbueOwns and HeadsUpAuras_ImbueOwns(c) then return end
         local l = Learned(castName)
-        local dur = (l and l.dur) or DescDuration(spellID)
+        if turnedOff then
+            if SetUntil(ind, nil) then changed = true end
+            return
+        end
+        local dur = l and l.dur
+        if not dur and not group then dur = DescDuration(spellID) end   -- (a time in the text of an aspect is not its length)
         -- a tracking ability (Find Herbs...) has no end: hidden until it is turned off (death...)
         local tracking = not dur and HeadsUpAuras_IsTrackingSpell(spellID, castName)
-        if not dur and not tracking then return end
+        if not dur and not tracking and not group then return end
         if not l and not InCombatLockdown() then return end   -- out of combat Sync reads the real buff
         local hide = HideFor(c, dur)   -- (dur nil = no end)
         if SetUntil(ind, hide > 0 and (now + hide) or nil) then changed = true end
@@ -289,7 +360,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
                 end)
             end
         elseif event == "PLAYER_ENTERING_WORLD" then
-            C_Timer.After(1.5, function() pcall(Sync) end)   -- after the auras are built
+            C_Timer.After(1.5, function() pcall(Sync) pcall(FormSync) end)   -- after the auras are built
+        elseif event == "UPDATE_SHAPESHIFT_FORM" then
+            C_Timer.After(0.2, function() pcall(FormSync) end)   -- a stance / form was taken or left
         elseif event == "MINIMAP_UPDATE_TRACKING" then
             C_Timer.After(0.2, function() pcall(Sync) end)   -- a tracking (Find Herbs...) was turned on or off
         elseif event == "PLAYER_REGEN_ENABLED" then
@@ -304,6 +377,7 @@ end)
 pcall(frame.RegisterEvent, frame, "PLAYER_ENTERING_WORLD")
 pcall(frame.RegisterEvent, frame, "PLAYER_REGEN_ENABLED")
 pcall(frame.RegisterEvent, frame, "MINIMAP_UPDATE_TRACKING")
+if HeadsUpAuras_NoEndGroup then pcall(frame.RegisterEvent, frame, "UPDATE_SHAPESHIFT_FORM") end   -- (Forever only)
 pcall(frame.RegisterUnitEvent, frame, "UNIT_AURA", "player")
 pcall(frame.RegisterUnitEvent, frame, "UNIT_SPELLCAST_SUCCEEDED", "player")
 
